@@ -128,6 +128,7 @@ drivers_info = {
     'vfs101': {},
     'vfs301': { 'endian_dependent': true },
     'vfs0050': { 'endian_dependent': true },
+    'vfs00a6': { 'helper': ['openssl'] },
     'etes603': {},
     'egis0570': {},
     'egismoc': {},
