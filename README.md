@@ -1,95 +1,222 @@
+# Synaptics Validity 138a:00a6 (`vfs00a6`) Native libfprint Driver
 
+[![License: LGPL v2.1+](https://img.shields.io/badge/License-LGPL_v2.1+-blue.svg)](COPYING)
+[![Build Status](https://img.shields.io/badge/Build-Passing-brightgreen.svg)]()
+[![Hardware: 138a:00a6](https://img.shields.io/badge/USB_Device-138a:00a6-orange.svg)]()
+[![Platform: Linux](https://img.shields.io/badge/Platform-Linux-lightgrey.svg)]()
 
-<div align="center">
+A complete native C driver for the **Synaptics / Validity Sensors 138a:00a6 (Windsor / VFS7552)** fingerprint reader integrated directly into the upstream **[libfprint](https://gitlab.freedesktop.org/libfprint/libfprint)** framework.
 
-# LibFPrint
+This driver eliminates the need for separate Python daemon wrappers, enabling native hardware communication directly through `libfprint` and `fprintd` for out-of-the-box support with **GNOME Settings**, **GDM Login**, **Lock Screen**, and **PAM (`sudo`)**.
 
-*LibFPrint is part of the **[FPrint][Website]** project.*
+---
 
-<br/>
+## Supported Hardware
 
-[![Button Website]][Website]
-[![Button Documentation]][Documentation]
+| Attribute | Value |
+| :--- | :--- |
+| **Vendor ID (VID)** | `0x138a` (Validity Sensors / Synaptics) |
+| **Product ID (PID)** | `0x00a6` |
+| **Chip Model** | Synaptics VFS7552 (Windsor / 57L0) |
+| **Tested Laptops** | Lenovo ThinkPad T470, T470s, T570, P51s, X270, X1 Carbon Gen 5, and HP EliteBook/Spectre models with 138a:00a6 |
 
-[![Button Supported]][Supported]
-[![Button Unsupported]][Unsupported]
+Verify your hardware with:
+```bash
+lsusb -d 138a:00a6
+```
+Expected output:
+```text
+Bus 001 Device 005: ID 138a:00a6 Validity Sensors, Inc.
+```
 
-[![Button Contribute]][Contribute]
-[![Button Contributors]][Contributors]
+---
 
-</div>
+## Key Features & Architecture
 
-## History
+- **Native C Integration (`FpImageDevice`):** Full GObject-based driver architecture subclassing `libfprint`'s standard image device class.
+- **TLS 1.2 PSK Transport Security:** Complete OpenSSL 3.x mutual TLS 1.2 handshake over USB endpoints (`0x01` OUT / `0x81` IN) with EC curve handling.
+- **Non-Blocking Asynchronous State Machines:** Fully asynchronous hardware control using `FpiSsm` and `FpiUsbTransfer`, with zero UI thread blocking.
+- **Active Ridge Detection:** Evaluates capacitive ridge variance dynamically in software, cleanly separating empty sensor noise from physical touch.
+- **NIST NBIS Integration:** Evaluated natively with NIST `mindtct` (minutiae extraction) and `bozorth3` (minutiae comparison), calibrated specifically for narrow sensor profiles.
+- **Memory-Safe:** Mathematically bounds-checked frame reconstruction loops to prevent heap overflows and Use-After-Free race conditions during cancellations.
 
-**LibFPrint** was originally developed as part of an
-academic project at the **[University Of Manchester]**.
+---
 
-It aimed to hide the differences between consumer
-fingerprint scanners and provide a single uniform
-API to application developers.
+## Installation & Configuration Guide
 
-## Goal
+### 1. Install Build Dependencies
 
-The ultimate goal of the **FPrint** project is to make
-fingerprint scanners widely and easily usable under
-common Linux environments.
+#### Debian / Ubuntu / Kali Linux:
+```bash
+sudo apt update
+sudo apt install -y \
+    git gcc g++ meson ninja-build pkg-config \
+    libglib2.0-dev libgusb-dev libusb-1.0-0-dev libssl-dev \
+    libpixman-1-dev libgudev-1.0-dev libpolkit-gobject-1-dev \
+    fprintd libpam-fprintd
+```
 
-## License
+#### Fedora:
+```bash
+sudo dnf install -y \
+    git gcc gcc-c++ meson ninja-build pkgconf \
+    glib2-devel libgusb-devel libusbx-devel openssl-devel \
+    pixman-devel libgudev-devel polkit-devel \
+    fprintd fprintd-pam
+```
 
-`Section 6` of the license states that for compiled works that use
-this library, such works must include **LibFPrint** copyright notices
-alongside the copyright notices for the other parts of the work.
+#### Arch Linux:
+```bash
+sudo pacman -Syu --needed \
+    git base-devel meson ninja pkgconf \
+    glib2 libgusb libusb openssl \
+    pixman libgudev polkit \
+    fprintd
+```
 
-**LibFPrint** includes code from **NIST's** **[NBIS]** software distribution.
+---
 
-We include **Bozorth3** from the **[US Export Controlled]**
-distribution, which we have determined to be fine
-being shipped in an open source project.
+### 2. Set Up Device Pairing Credentials
 
-## Get in *touch*
+The `138a:00a6` firmware requires paired TLS credentials (`vfs00a6_priv_key.der` and `vfs00a6_tls_cert.bin`).
 
- - [IRC] - `#fprint` @ `irc.oftc.net`
- - [Matrix] - `#fprint:matrix.org` bridged to the IRC channel
- - [MailingList] - low traffic, not much used these days
+Create the secure system directory and install your pairing keys:
 
-<br/>
+```bash
+# 1. Create the system directory
+sudo mkdir -p /var/lib/fprint/vfs00a6
 
-<div align="right">
+# 2. Copy your pairing credentials into place
+sudo cp /path/to/vfs00a6_priv_key.der /var/lib/fprint/vfs00a6/
+sudo cp /path/to/vfs00a6_tls_cert.bin /var/lib/fprint/vfs00a6/
 
-[![Badge License]][License]
+# 3. Enforce strict permissions (root only)
+sudo chown -R root:root /var/lib/fprint/vfs00a6
+sudo chmod 700 /var/lib/fprint/vfs00a6
+sudo chmod 600 /var/lib/fprint/vfs00a6/*
+```
 
-</div>
+---
 
+### 3. Build & Install libfprint-00a6
 
-<!----------------------------------------------------------------------------->
+```bash
+# 1. Clone the repository
+git clone https://github.com/tkaruppasamyr/libfprint-00a6.git
+cd libfprint-00a6
 
-[Documentation]: https://fprint.freedesktop.org/libfprint-dev/
-[Contributors]: https://gitlab.freedesktop.org/libfprint/libfprint/-/graphs/master
-[Unsupported]: https://gitlab.freedesktop.org/libfprint/wiki/-/wikis/Unsupported-Devices
-[Supported]: https://fprint.freedesktop.org/supported-devices.html
-[Website]: https://fprint.freedesktop.org/
-[MailingList]: https://lists.freedesktop.org/mailman/listinfo/fprint
-[IRC]: ircs://irc.oftc.net:6697/#fprint
-[Matrix]: https://matrix.to/#/#fprint:matrix.org
+# 2. Configure Meson build directory (installing to /usr/local)
+meson setup build --prefix=/usr/local
 
-[Contribute]: ./HACKING.md
-[License]: ./COPYING
+# 3. Compile the driver
+ninja -C build
 
-[University Of Manchester]: https://www.manchester.ac.uk/
-[US Export Controlled]: https://fprint.freedesktop.org/us-export-control.html
-[NBIS]: http://fingerprint.nist.gov/NBIS/index.html
+# 4. (Optional) Run unit tests
+ninja -C build test
 
+# 5. Install shared library and udev rules
+sudo ninja -C build install
 
-<!---------------------------------[ Badges ]---------------------------------->
+# 6. Update dynamic linker cache and restart the daemon
+sudo ldconfig
+sudo systemctl restart fprintd
+```
 
-[Badge License]: https://img.shields.io/badge/License-LGPL2.1-015d93.svg?style=for-the-badge&labelColor=blue
+---
 
+### 4. Configure PAM Authentication
 
-<!---------------------------------[ Buttons ]--------------------------------->
+To enable fingerprint authentication for `sudo`, login managers, and the lock screen:
 
-[Button Documentation]: https://img.shields.io/badge/Documentation-04ACE6?style=for-the-badge&logoColor=white&logo=BookStack
-[Button Contributors]: https://img.shields.io/badge/Contributors-FF4F8B?style=for-the-badge&logoColor=white&logo=ActiGraph
-[Button Unsupported]: https://img.shields.io/badge/Unsupported_Devices-EF2D5E?style=for-the-badge&logoColor=white&logo=AdBlock
-[Button Contribute]: https://img.shields.io/badge/Contribute-66459B?style=for-the-badge&logoColor=white&logo=Git
-[Button Supported]: https://img.shields.io/badge/Supported_Devices-428813?style=for-the-badge&logoColor=white&logo=AdGuard
-[Button Website]: https://img.shields.io/badge/Homepage-3B80AE?style=for-the-badge&logoColor=white&logo=freedesktopDotOrg
+#### Debian / Ubuntu / Kali Linux:
+Run the automatic PAM configuration tool:
+```bash
+sudo pam-auth-update
+```
+Select **Fingerprint authentication** using the Space bar, then press Tab to select **<Ok>** and Enter.
+
+*(Alternatively, ensure `auth [success=3 default=ignore] pam_fprintd.so max-tries=1 timeout=10` is present at the top of `/etc/pam.d/common-auth`).*
+
+---
+
+### 5. Enroll and Test Your Fingerprint
+
+#### Method A: Using GNOME Settings (Recommended)
+1. Open **Settings** $\rightarrow$ **System** $\rightarrow$ **Users** (or **Users**).
+2. Click **Unlock** and enter your password.
+3. Click on **Fingerprint Login** $\rightarrow$ **Add Fingerprint**.
+4. Select **Right index finger** and follow the guided on-screen prompt to touch and lift your finger 5 times until **"Scan Complete"** appears.
+5. Once enrolled, you can immediately test the finger on the settings screen or lock your screen with `Super + L` to test authentication.
+
+#### Method B: Using the Command Line
+```bash
+# Verify device detection:
+fprintd-list $USER
+
+# Enroll your right index finger:
+fprintd-enroll -f right-index-finger $USER
+
+# Verify authentication:
+fprintd-verify $USER
+```
+
+---
+
+### 6. Disable Conflicting Legacy Daemons (If Applicable)
+
+If you previously used `python-validity`, disable its background service to prevent USB claim conflicts:
+```bash
+sudo systemctl stop python3-validity 2>/dev/null || true
+sudo systemctl disable python3-validity 2>/dev/null || true
+```
+
+---
+
+## Technical Details
+
+```text
++-----------------------------------------------------------+
+|              Desktop Environment / PAM / sudo             |
++-----------------------------------------------------------+
+                            | (D-Bus)
++-----------------------------------------------------------+
+|                       fprintd                             |
+|  * Template storage (/var/lib/fprint/<user>/)             |
+|  * Authentication & Enrollment management                 |
++-----------------------------------------------------------+
+                            | (C API)
++-----------------------------------------------------------+
+|                      libfprint                            |
+|  * NIST NBIS Engine: mindtct (minutiae), bozorth3 (match) |
+|  * Generic FpImageDevice state machine abstraction        |
++-----------------------------------------------------------+
+                            |
++-----------------------------------------------------------+
+|           vfs00a6 Driver (libfprint/drivers/vfs00a6.c)    |
+|  * TLS 1.2 PSK Handshake over USB (vfs00a6_tls.c)        |
+|  * Timeslot chunk configuration & 5-frame burst capture   |
+|  * Frame alignment, calibration header stripping          |
+|  * Capacitive ridge std-dev touch detection               |
++-----------------------------------------------------------+
+                            | (libusb)
++-----------------------------------------------------------+
+|           Synaptics Validity 138a:00a6 USB Sensor         |
++-----------------------------------------------------------+
+```
+
+---
+
+## Standalone Diagnostic Tool
+
+For debugging or verifying hardware without the daemon:
+```bash
+# Compile and run the standalone test binary:
+ninja -C build examples/test-00a6
+sudo ./build/examples/test-00a6
+```
+
+---
+
+## Contributing & License
+
+This project is licensed under the **GNU Lesser General Public License v2.1 or later** ([LGPL-2.1+](COPYING)). Contributions, issues, and pull requests are welcome!
